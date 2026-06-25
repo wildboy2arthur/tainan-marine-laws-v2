@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台南海事 AI 航海法規智慧系統</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        navy: {
+                            950: '#030712',
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            600: '#475569',
+                            100: '#f1f5f9',
+                        },
+                        ocean: {
+                            950: '#02182b',
+                            900: '#052f5f',
+                            800: '#00539c',
+                            500: '#007fff',
+                            400: '#38bdf8',
+                            300: '#7dd3fc',
+                        }
+                    },
+                    animation: {
+                        'radar-sweep': 'sweep 4s linear infinite',
+                        'pulse-glow': 'pulseGlow 3s ease-in-out infinite alternate',
+                        'float': 'float 6s ease-in-out infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', 'Noto Sans TC', sans-serif;
+            background-color: #020813;
+        }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #020813;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+
+        /* Radar animations */
+        @keyframes sweep {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes pulseGlow {
+            0% { opacity: 0.3; }
+            100% { opacity: 0.8; }
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        /* Toast sliding animations */
+        .toast-enter {
+            transform: translateX(120%);
+            opacity: 0;
+        }
+        .toast-active {
+            transform: translateX(0);
+            opacity: 1;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .toast-exit {
+            transform: translateX(120%);
+            opacity: 0;
+            transition: all 0.3s ease-in;
+        }
+    </style>
+</head>
+<body class="h-screen max-h-screen text-slate-100 flex flex-col justify-between overflow-hidden relative">
+
+    <!-- Glowing Background Lights -->
+    <div class="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-blue-900/10 rounded-full blur-[120px] pointer-events-none z-0"></div>
+    <div class="absolute bottom-1/4 right-1/4 translate-x-1/2 translate-y-1/2 w-[600px] h-[600px] bg-cyan-900/10 rounded-full blur-[150px] pointer-events-none z-0"></div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-6 right-6 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Navigation Header -->
+    <nav class="bg-[#051124]/90 backdrop-blur-md border-b border-blue-900/30 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-lg shadow-black/20">
+        <div class="flex items-center gap-3">
+            <!-- Steering Wheel SVG Icon -->
+            <div class="text-[#fbbf24] hover:rotate-[45deg] transition-all duration-700 cursor-pointer">
+                <svg viewBox="0 0 64 64" class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="32" cy="32" r="18" stroke-dasharray="1 1"/>
+                    <circle cx="32" cy="32" r="7" stroke-width="3"/>
+                    <path d="M32 6v52M6 32h52M13.6 13.6l36.8 36.8M13.6 50.4l36.8-36.8" stroke-linecap="round"/>
+                    <circle cx="32" cy="3" r="3" fill="#fbbf24"/>
+                    <circle cx="32" cy="61" r="3" fill="#fbbf24"/>
+                    <circle cx="3" cy="32" r="3" fill="#fbbf24"/>
+                    <circle cx="61" cy="32" r="3" fill="#fbbf24"/>
+                    <circle cx="11.5" cy="11.5" r="3" fill="#fbbf24"/>
+                    <circle cx="52.5" cy="52.5" r="3" fill="#fbbf24"/>
+                    <circle cx="11.5" cy="52.5" r="3" fill="#fbbf24"/>
+                    <circle cx="52.5" cy="11.5" r="3" fill="#fbbf24"/>
+                </svg>
+            </div>
+            <div class="flex flex-col md:flex-row md:items-center md:gap-3">
+                <span class="font-extrabold text-lg md:text-xl text-blue-100 tracking-wide">台南海事 AI 航海法規智慧系統</span>
+                <span class="text-[10px] md:text-xs bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 px-2 py-0.5 rounded font-mono uppercase tracking-widest w-fit">v2.0 Beta</span>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2">
+            <span class="hidden sm:inline text-xs text-slate-400">系統指導講師</span>
+            <div class="text-xs md:text-sm font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3.5 py-1.5 rounded-full flex items-center gap-2 shadow-sm">
+                <span class="text-base">⚓</span>
+                <span>陳文舟 老師</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Workspace Container -->
+    <main class="w-full px-6 md:px-8 lg:px-10 py-4 grid grid-cols-1 lg:grid-cols-12 gap-6 z-10 flex-grow min-h-0 overflow-hidden">
+        
+        <!-- Left Sidebar Column: Configuration -->
+        <section class="lg:col-span-4 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
+            
+            <!-- 1. 配置您的雙 AI 大腦 Card -->
+            <div class="bg-[#09152b]/70 backdrop-blur-md border border-blue-900/30 rounded-2xl p-6 shadow-xl flex flex-col gap-5 hover:border-blue-800/40 transition-all duration-300">
+                <div>
+                    <h2 class="text-lg font-bold text-blue-100 flex items-center gap-2">
+                        <span class="text-[#fbbf24]">🧠</span>
+                        <span>1. 配置您的雙 AI 大腦</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">請輸入 API 金鑰以啟用智慧輔助分析功能。金鑰將儲存在快取中，不會傳輸給第三方。</p>
+                </div>
+
+                <hr class="border-blue-900/20">
+
+                <div class="flex flex-col gap-4">
+                    <!-- Groq Key -->
+                    <div class="flex flex-col gap-1.5">
+                        <label for="groq-key" class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                            <span>Groq API Key <span class="text-rose-400">*必填</span></span>
+                            <a href="https://console.groq.com/" target="_blank" class="text-[10px] text-cyan-400 hover:underline">獲取金鑰</a>
+                        </label>
+                        <div class="relative">
+                            <input type="password" id="groq-key" placeholder="gsk_..." 
+                                class="w-full bg-[#030918] border border-blue-950 rounded-xl pl-4 pr-10 py-3 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                            <button type="button" onclick="togglePasswordVisibility('groq-key')" class="absolute right-3.5 top-3.5 text-slate-500 hover:text-slate-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Gemini Key -->
+                    <div class="flex flex-col gap-1.5">
+                        <label for="gemini-key" class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                            <span>Gemini API Key <span class="text-slate-500">(選填)</span></span>
+                            <a href="https://aistudio.google.com/" target="_blank" class="text-[10px] text-cyan-400 hover:underline">獲取金鑰</a>
+                        </label>
+                        <div class="relative">
+                            <input type="password" id="gemini-key" placeholder="AIzaSy..." 
+                                class="w-full bg-[#030918] border border-blue-950 rounded-xl pl-4 pr-10 py-3 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                            <button type="button" onclick="togglePasswordVisibility('gemini-key')" class="absolute right-3.5 top-3.5 text-slate-500 hover:text-slate-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Enable Button with Animations -->
+                <button id="save-keys-btn" class="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-blue-500/10 hover:shadow-cyan-500/20 active:scale-[0.97] transition-all duration-200 transform">
+                    確認啟用金鑰
+                </button>
+            </div>
+
+            <!-- Status Indicator Panel -->
+            <div id="status-card" class="bg-[#09152b]/50 border border-rose-500/30 bg-rose-500/5 text-rose-400 rounded-2xl p-4 flex items-center justify-between shadow-md transition-all duration-500">
+                <div class="flex items-center gap-3">
+                    <div class="relative flex h-3.5 w-3.5">
+                        <span id="status-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span id="status-dot" class="relative inline-flex rounded-full h-3.5 w-3.5 bg-rose-500"></span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs text-slate-400 font-medium">智慧系統大腦狀態</span>
+                        <span id="status-text" class="text-sm font-bold mt-0.5 tracking-wide">Not Ready</span>
+                    </div>
+                </div>
+                <div class="text-[10px] bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 font-bold uppercase tracking-wider" id="status-badge">
+                    No Key
+                </div>
+            </div>
+
+            <!-- ⚓ 2. 航海法規知識庫 Card -->
+            <div class="bg-[#09152b]/70 backdrop-blur-md border border-blue-900/30 rounded-2xl p-5 shadow-xl flex flex-col gap-3 hover:border-blue-800/40 transition-all duration-300 flex-grow min-h-0">
+                <div>
+                    <h2 class="text-base font-bold text-blue-100 flex items-center gap-2">
+                        <span class="text-[#fbbf24]">⚓</span>
+                        <span>2. 航海法規知識庫</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">law.txt 內容或自定義法規段落，RAG 問答時將參考此處文字。</p>
+                </div>
+
+                <hr class="border-blue-900/20">
+
+                <textarea id="reg-knowledge-base" placeholder="正在讀取 law.txt..." 
+                    class="w-full flex-grow bg-[#030918] border border-blue-950 rounded-xl p-3 text-xs text-slate-300 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200 resize-none font-sans leading-relaxed min-h-0 overflow-y-auto"></textarea>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex gap-2">
+                        <button id="template-colregs-btn" class="flex-grow bg-blue-950/60 hover:bg-blue-900/60 border border-blue-800/40 text-blue-300 hover:text-cyan-300 text-xs font-semibold py-2 px-1 rounded-lg transition-all duration-200 active:scale-[0.97]">
+                            ⚓ 避碰規則範本
+                        </button>
+                        <button id="template-safety-btn" class="flex-grow bg-blue-950/60 hover:bg-blue-900/60 border border-blue-800/40 text-blue-300 hover:text-cyan-300 text-xs font-semibold py-2 px-1 rounded-lg transition-all duration-200 active:scale-[0.97]">
+                            📜 執業安全範本
+                        </button>
+                    </div>
+                    <!-- Hidden HTML File Input for manual upload -->
+                    <input type="file" id="local-file-picker" accept=".txt" class="hidden">
+                    <button id="upload-law-btn" class="w-full bg-[#00539c]/40 hover:bg-[#00539c]/60 border border-blue-800/40 text-cyan-300 font-semibold py-2 px-4 rounded-lg text-xs transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-md">
+                        <span>📂 手動載入本機 law.txt</span>
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Right Main Panel Column: Welcome & Interactive Radar -->
+        <section class="lg:col-span-8 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
+            
+            <!-- Welcome Info Board -->
+            <div class="bg-[#09152b]/40 backdrop-blur-md border border-blue-900/20 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row items-center gap-6 hover:border-blue-800/30 transition-all duration-300 flex-shrink-0">
+                <div class="flex-grow flex flex-col gap-4">
+                    <div class="flex items-center gap-2 text-cyan-400 font-bold text-sm uppercase tracking-wider">
+                        <span>📡</span>
+                        <span>系統公告</span>
+                    </div>
+                    <h2 class="text-2xl font-extrabold text-blue-100">歡迎登入航海法規智慧分析平台</h2>
+                    <p class="text-slate-300 text-sm leading-relaxed">
+                        本平台專為台南海事學校設計，整合雙 AI 大腦（Groq 極速推理與 Gemini 深度語意分析），協助師生快速檢索、對比與研判各項航海碰撞預防法規（避碰法）及相關海事命令，讓複雜的國際海事條款變得觸手可及。
+                    </p>
+                    <div class="flex flex-wrap gap-2.5 mt-2">
+                        <span class="text-xs bg-blue-950/60 border border-blue-800/40 text-blue-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                            🌊 1972 年國際避碰章程 (COLREGs)
+                        </span>
+                        <span class="text-xs bg-blue-950/60 border border-blue-800/40 text-blue-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                            ⚓ 中華民國船員法與航路標識
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Animated Floating Compass / Ship Mascot -->
+                <div class="w-20 h-20 md:w-24 md:h-24 flex-shrink-0 animate-float relative hidden sm:flex items-center justify-center">
+                    <svg viewBox="0 0 100 100" class="w-full h-full text-cyan-500/20 absolute">
+                        <circle cx="50" cy="50" r="45" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/>
+                        <circle cx="50" cy="50" r="38" stroke="currentColor" stroke-width="1"/>
+                    </svg>
+                    <!-- Floating Compass Needle -->
+                    <svg viewBox="0 0 100 100" class="w-full h-full text-cyan-400 drop-shadow-[0_0_15px_rgba(34,211,238,0.3)]">
+                        <polygon points="50,15 56,50 50,56 44,50" fill="currentColor"/>
+                        <polygon points="50,85 56,50 50,56 44,50" fill="none" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="50" cy="50" r="3.5" fill="#fbbf24"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Interactive Workspace Card (Tabbed Container) -->
+            <div class="bg-[#09152b]/60 backdrop-blur-md border border-blue-900/30 rounded-2xl shadow-xl flex flex-col overflow-hidden transition-all duration-300 flex-grow min-h-0">
+                <!-- Tab Headers -->
+                <div class="flex border-b border-blue-900/30 bg-[#051124]/40">
+                    <button id="tab-chat-btn" class="flex-1 py-4 px-6 text-sm font-bold text-cyan-400 border-b-2 border-cyan-400 flex items-center justify-center gap-2 transition-all duration-200">
+                        <span>💬</span> 智慧法規問答
+                    </button>
+                    <button id="tab-ledger-btn" class="flex-1 py-4 px-6 text-sm font-bold text-slate-400 hover:text-slate-200 hover:bg-blue-950/20 flex items-center justify-center gap-2 transition-all duration-200">
+                        <span>💰</span> 智慧收支簿
+                    </button>
+                    <button id="tab-quiz-btn" class="flex-1 py-4 px-6 text-sm font-bold text-slate-400 hover:text-slate-200 hover:bg-blue-950/20 flex items-center justify-center gap-2 transition-all duration-200">
+                        <span>📝</span> 隨堂測驗挑戰
+                    </button>
+                    <button id="tab-admin-btn" class="flex-1 py-4 px-6 text-sm font-bold text-slate-400 hover:text-slate-200 hover:bg-blue-950/20 flex items-center justify-center gap-2 transition-all duration-200">
+                        <span>📊</span> 班級行政助手
+                    </button>
+                    <button id="tab-radar-btn" class="flex-1 py-4 px-6 text-sm font-bold text-slate-400 hover:text-slate-200 hover:bg-blue-950/20 flex items-center justify-center gap-2 transition-all duration-200">
+                        <span>📡</span> 避碰雷達模擬
+                    </button>
+                </div>
+
+                <!-- Tab Panel 1: Chat Window -->
+                <div id="panel-chat" class="p-5 flex flex-col gap-4 flex-grow min-h-0 overflow-hidden">
+                    <!-- Dropdown Settings Row -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- AI Brain Selector -->
+                        <div class="flex flex-col gap-1.5">
+                            <label for="ai-brain" class="text-xs font-semibold text-slate-300">🧠 AI 決策大腦</label>
+                            <select id="ai-brain" class="w-full bg-[#030918] border border-blue-900/40 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                                <option value="groq" selected>Groq Llama 3.3 (主要大腦)</option>
+                                <option value="gemini">Gemini 2.5 Flash (備用大腦)</option>
+                            </select>
+                        </div>
+                        
+                        <!-- Tone Selector -->
+                        <div class="flex flex-col gap-1.5">
+                            <label for="chat-tone" class="text-xs font-semibold text-slate-300">🗣️ 回話語氣</label>
+                            <select id="chat-tone" class="w-full bg-[#030918] border border-blue-900/40 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                                <option value="captain" selected>親切且擅長白話比喻的資深老船長</option>
+                                <option value="expert">嚴謹專業的法規專家</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <hr class="border-blue-900/20">
+
+                    <!-- Chat History Area -->
+                    <div id="chat-history" class="flex-grow min-h-0 overflow-y-auto bg-[#020714] border border-blue-950 rounded-xl p-4 flex flex-col gap-4">
+                        <!-- Bot Message -->
+                        <div class="flex gap-3 max-w-[85%] items-start">
+                            <div class="w-8 h-8 rounded-full bg-blue-950 border border-blue-800 flex items-center justify-center text-sm flex-shrink-0">⚓</div>
+                            <div class="bg-blue-950/40 border border-blue-900/30 text-slate-200 text-xs rounded-2xl rounded-tl-none p-3.5 leading-relaxed">
+                                嘿！小水手！我是你的導航老船長。快在左側配置好 API 金鑰，然後問我任何避碰章程或船員執業安全的問題，我會結合左側提供的【海事法規知識庫】內容，用最白話、最生動的比喻向你解答！
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Input Row -->
+                    <div class="flex gap-3">
+                        <input type="text" id="chat-input" placeholder="請輸入您的法規疑問（例如：對頭相遇時該怎麼轉向？）..." 
+                            class="flex-grow bg-[#030918] border border-blue-950 rounded-xl px-4 py-3.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                        <button id="chat-send-btn" class="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold px-6 rounded-xl transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/10">
+                            <span>發送</span>
+                            <span class="text-sm">➔</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab Panel: Ledger (Hidden by default) -->
+                <div id="panel-ledger" class="p-5 flex flex-col gap-4 flex-grow min-h-0 overflow-hidden hidden">
+                    <div class="flex items-center justify-between flex-shrink-0">
+                        <h3 class="font-bold text-base text-blue-100 flex items-center gap-2">
+                            <span>💰</span>
+                            <span>智慧收支簿</span>
+                        </h3>
+                        <a href="#" id="clear-ledger-btn" class="text-xs text-rose-400 hover:text-rose-300 hover:underline transition-colors flex items-center gap-1">
+                            🗑️ 清除所有記帳紀錄
+                        </a>
+                    </div>
+                    <hr class="border-blue-900/20 flex-shrink-0">
+                    
+                    <!-- Input Section -->
+                    <div class="flex flex-col gap-2.5 flex-shrink-0">
+                        <label for="ledger-input" class="text-xs font-semibold text-slate-300">💡 語意記帳（支援自然語言輸入）</label>
+                        <div class="flex gap-3">
+                            <input type="text" id="ledger-input" placeholder="請用平常說話的方式記帳，例如：今天收班費 3000 元 或 買粉筆花了 120 元" 
+                                class="flex-grow bg-[#030918] border border-blue-950 rounded-xl px-4 py-3.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200">
+                            <button id="ledger-ai-btn" class="bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white font-bold px-6 rounded-xl transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/10 whitespace-nowrap">
+                                <span>🤖 AI 記帳</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Ledger Table Section -->
+                    <div class="flex-grow min-h-0 overflow-y-auto border border-blue-950 rounded-xl bg-[#020714]">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="sticky top-0 bg-[#051124] text-slate-300 border-b border-blue-900/30 z-10">
+                                <tr>
+                                    <th class="p-3 font-semibold w-1/4">時間</th>
+                                    <th class="p-3 font-semibold w-1/3">項目</th>
+                                    <th class="p-3 font-semibold">收支分類</th>
+                                    <th class="p-3 font-semibold text-right">金額</th>
+                                    <th class="p-3 font-semibold text-right">餘額</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ledger-tbody" class="text-slate-300 divide-y divide-blue-950/40">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                        <!-- Empty State -->
+                        <div id="ledger-empty" class="p-8 text-center text-slate-500 italic">
+                            尚無記帳紀錄，請輸入內容並點擊「AI 記帳」開始！
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab Panel: Quiz (Hidden by default) -->
+                <div id="panel-quiz" class="p-5 flex flex-col gap-4 flex-grow min-h-0 overflow-y-auto hidden">
+                    <div class="flex items-center justify-between flex-shrink-0">
+                        <h3 class="font-bold text-base text-blue-100 flex items-center gap-2">
+                            <span>📝</span>
+                            <span>隨堂測驗挑戰</span>
+                        </h3>
+                    </div>
+                    <hr class="border-blue-900/20 flex-shrink-0">
+
+                    <!-- Start View -->
+                    <div id="quiz-start-view" class="flex flex-col items-center justify-center text-center py-10 px-4 gap-6 flex-grow">
+                        <div class="w-16 h-16 rounded-full bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-2xl text-orange-400 animate-pulse">
+                            🎓
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <h4 class="text-lg font-bold text-slate-200">航海法規智慧隨堂測驗</h4>
+                            <p class="text-xs text-slate-400 max-w-sm leading-relaxed">
+                                小水手，準備接受特訓了嗎？點擊下方按鈕，AI 會根據您在左側載入的【海事法規知識庫】內容，為您量身打造 3 題模擬選擇題！
+                            </p>
+                        </div>
+                        <button id="quiz-generate-btn" class="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-white font-bold py-3.5 px-8 rounded-xl transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 text-sm">
+                            <span>⚡ 一鍵生成 3 題隨堂測驗</span>
+                        </button>
+                    </div>
+
+                    <!-- Loading View -->
+                    <div id="quiz-loading-view" class="flex flex-col items-center justify-center py-12 gap-4 flex-grow hidden">
+                        <div class="relative w-12 h-12 flex items-center justify-center">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-8 w-8 bg-orange-500 flex items-center justify-center text-sm font-bold">⚓</span>
+                        </div>
+                        <p class="text-xs text-slate-400 animate-pulse">出題教授正在細細研讀海事法規、命題中，請稍候...</p>
+                    </div>
+
+                    <!-- Playing View -->
+                    <div id="quiz-play-view" class="flex flex-col gap-4 flex-grow hidden">
+                        <!-- Progress Bar Header -->
+                        <div class="flex flex-col gap-1.5 flex-shrink-0">
+                            <div class="flex justify-between text-xs font-semibold text-slate-400">
+                                <span id="quiz-progress-text">問題 1 / 3</span>
+                                <span id="quiz-score-text">得分: 0 分</span>
+                            </div>
+                            <div class="w-full bg-[#030918] rounded-full h-2 border border-blue-950/40">
+                                <div id="quiz-progress-bar" class="bg-gradient-to-r from-orange-500 to-amber-400 h-1.8 rounded-full transition-all duration-300" style="width: 33%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Question Box -->
+                        <div class="bg-[#020714] border border-blue-950 rounded-xl p-4 flex flex-col gap-3 flex-shrink-0">
+                            <p id="quiz-question-text" class="text-sm font-bold text-slate-200 leading-relaxed"></p>
+                        </div>
+
+                        <!-- Options Box -->
+                        <div id="quiz-options-container" class="flex flex-col gap-2.5 flex-shrink-0">
+                            <!-- Option buttons injected dynamically -->
+                        </div>
+
+                        <!-- Explanation Block (Initially hidden) -->
+                        <div id="quiz-explanation-box" class="bg-blue-950/20 border border-blue-900/30 rounded-xl p-4 flex flex-col gap-2 hidden animate-fade-in flex-shrink-0">
+                            <span class="text-xs font-bold text-cyan-400 flex items-center gap-1">💡 船長隨堂解析：</span>
+                            <p id="quiz-explanation-text" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line"></p>
+                        </div>
+
+                        <!-- Action Button Row -->
+                        <div class="flex justify-end flex-shrink-0">
+                            <button id="quiz-next-btn" class="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-2.5 px-6 rounded-xl text-xs transition-all duration-200 active:scale-[0.97] hidden">
+                                <span>下一題 ➔</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Results View -->
+                    <div id="quiz-result-view" class="flex flex-col items-center justify-center text-center py-10 px-4 gap-6 flex-grow hidden">
+                        <div id="quiz-result-emoji" class="w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-4xl text-emerald-400 animate-bounce">
+                            🏆
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <h4 class="text-lg font-bold text-slate-200">特訓測驗完成！</h4>
+                            <p id="quiz-final-score" class="text-2xl font-black text-cyan-400 font-mono tracking-wide"></p>
+                            <p id="quiz-final-comment" class="text-xs text-slate-400 max-w-sm leading-relaxed px-4"></p>
+                        </div>
+                        <button id="quiz-retry-btn" class="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-white font-bold py-3 px-8 rounded-xl transition-all duration-200 active:scale-[0.97] shadow-lg shadow-orange-500/20 text-xs">
+                            <span>再挑戰一次！</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab Panel: Class Admin (Hidden by default) -->
+                <div id="panel-admin" class="p-5 flex flex-col gap-4 flex-grow min-h-0 overflow-y-auto hidden">
+                    <div class="flex items-center justify-between flex-shrink-0">
+                        <h3 class="font-bold text-base text-blue-100 flex items-center gap-2">
+                            <span>📊</span>
+                            <span>班級行政助手</span>
+                        </h3>
+                    </div>
+                    <hr class="border-blue-900/20 flex-shrink-0">
+
+                    <!-- Top Split: Table & Chart -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 flex-shrink-0">
+                        <!-- Left: Student Table (7 cols) -->
+                        <div class="md:col-span-7 bg-[#020714] border border-blue-950 rounded-xl overflow-hidden">
+                            <table class="w-full text-xs text-left border-collapse">
+                                <thead class="bg-[#051124] text-slate-300 border-b border-blue-900/30">
+                                    <tr>
+                                        <th class="p-3 w-10 text-center">選取</th>
+                                        <th class="p-3">學生姓名</th>
+                                        <th class="p-3 text-right">避碰規則成績</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="student-table-body" class="text-slate-300 divide-y divide-blue-950/40">
+                                    <tr class="hover:bg-blue-950/20 transition-colors">
+                                        <td class="p-3 text-center">
+                                            <input type="radio" name="selected-student" value="林小航" data-score="90" class="w-4 h-4 text-cyan-500 bg-[#030918] border-blue-950 focus:ring-cyan-500 focus:ring-2 focus:ring-offset-0">
+                                        </td>
+                                        <td class="p-3 font-medium text-slate-200">林小航</td>
+                                        <td class="p-3 text-right font-mono font-bold text-emerald-400 student-score">90分</td>
+                                    </tr>
+                                    <tr class="hover:bg-blue-950/20 transition-colors">
+                                        <td class="p-3 text-center">
+                                            <input type="radio" name="selected-student" value="陳輪機" data-score="58" class="w-4 h-4 text-cyan-500 bg-[#030918] border-blue-950 focus:ring-cyan-500 focus:ring-2 focus:ring-offset-0">
+                                        </td>
+                                        <td class="p-3 font-medium text-slate-200">陳輪機</td>
+                                        <td class="p-3 text-right font-mono font-bold text-rose-400 student-score">58分 (不及格)</td>
+                                    </tr>
+                                    <tr class="hover:bg-blue-950/20 transition-colors">
+                                        <td class="p-3 text-center">
+                                            <input type="radio" name="selected-student" value="張避碰" data-score="95" class="w-4 h-4 text-cyan-500 bg-[#030918] border-blue-950 focus:ring-cyan-500 focus:ring-2 focus:ring-offset-0">
+                                        </td>
+                                        <td class="p-3 font-medium text-slate-200">張避碰</td>
+                                        <td class="p-3 text-right font-mono font-bold text-emerald-400 student-score">95分</td>
+                                    </tr>
+                                    <tr class="hover:bg-blue-950/20 transition-colors">
+                                        <td class="p-3 text-center">
+                                            <input type="radio" name="selected-student" value="黃雷達" data-score="45" class="w-4 h-4 text-cyan-500 bg-[#030918] border-blue-950 focus:ring-cyan-500 focus:ring-2 focus:ring-offset-0">
+                                        </td>
+                                        <td class="p-3 font-medium text-slate-200">黃雷達</td>
+                                        <td class="p-3 text-right font-mono font-bold text-rose-400 student-score">45分 (不及格)</td>
+                                    </tr>
+                                    <tr class="hover:bg-blue-950/20 transition-colors">
+                                        <td class="p-3 text-center">
+                                            <input type="radio" name="selected-student" value="李法規" data-score="78" class="w-4 h-4 text-cyan-500 bg-[#030918] border-blue-950 focus:ring-cyan-500 focus:ring-2 focus:ring-offset-0">
+                                        </td>
+                                        <td class="p-3 font-medium text-slate-200">李法規</td>
+                                        <td class="p-3 text-right font-mono font-bold text-emerald-400 student-score">78分</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Right: Doughnut Chart (5 cols) -->
+                        <div class="md:col-span-5 bg-[#020714] border border-blue-950 rounded-xl p-4 flex flex-col items-center justify-center min-h-[200px]">
+                            <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 self-start">📊 及格 vs 不及格比例</h4>
+                            <div class="w-full h-[140px] relative flex justify-center items-center">
+                                <canvas id="grade-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Email Generator Section -->
+                    <div class="bg-[#020714] border border-blue-950 rounded-xl p-4 flex flex-col gap-3 flex-shrink-0">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                                <span>✉️</span>
+                                <span>AI 親師聯絡信生成器</span>
+                            </h4>
+                            <span class="text-[10px] text-slate-500 font-mono">導師：陳文舟 老師</span>
+                        </div>
+                        <hr class="border-blue-950/60">
+                        <div class="flex flex-col gap-2.5">
+                            <button id="admin-email-btn" class="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-2.5 px-6 rounded-xl text-xs transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-lg shadow-blue-500/10 w-fit">
+                                <span>✉️ 一鍵撰寫聯絡信</span>
+                            </button>
+                            <div class="relative">
+                                <textarea id="admin-email-output" placeholder="選取上方學生，點擊「一鍵撰寫聯絡信」，AI 聯絡信內容將在此生成..." 
+                                    class="w-full bg-[#030918] border border-blue-950 rounded-xl p-3.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all duration-200 min-h-[140px] leading-relaxed resize-none" readonly></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab Panel 2: Radar Screen (Hidden by default) -->
+                <div id="panel-radar" class="p-5 flex flex-col gap-4 flex-grow min-h-0 overflow-y-auto hidden">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-base text-blue-100 flex items-center gap-2">
+                            <span>🧭</span>
+                            <span>即時航路雷達掃描與避碰常規模擬</span>
+                        </h3>
+                        <span class="text-xs text-cyan-400 bg-cyan-950/40 px-3 py-1 rounded-full border border-cyan-800/30 flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
+                            模擬探測中
+                        </span>
+                    </div>
+                    <hr class="border-blue-900/20">
+                    <div class="flex flex-col md:flex-row items-center gap-8 justify-center py-6">
+                        <!-- Radar Screen -->
+                        <div class="relative w-64 h-64 md:w-72 md:h-72 rounded-full border-2 border-cyan-950/50 bg-[#020d1c] shadow-[0_0_30px_rgba(6,182,212,0.1)_inset] flex items-center justify-center overflow-hidden">
+                            <div class="absolute w-5/6 h-5/6 rounded-full border border-cyan-900/20"></div>
+                            <div class="absolute w-3/5 h-3/5 rounded-full border border-cyan-900/30"></div>
+                            <div class="absolute w-1/3 h-1/3 rounded-full border border-cyan-900/40"></div>
+                            <div class="absolute w-full h-[0.5px] bg-cyan-900/30"></div>
+                            <div class="absolute h-full w-[0.5px] bg-cyan-900/30"></div>
+                            <div class="absolute w-1/2 h-1/2 top-0 left-1/2 origin-bottom-left animate-radar-sweep border-l border-cyan-400/50" 
+                                 style="background: conic-gradient(from 270deg, transparent 60%, rgba(6, 182, 212, 0.25) 100%);"></div>
+                            <div class="absolute top-[28%] left-[62%] w-2 h-2 rounded-full bg-cyan-400 animate-pulse drop-shadow-[0_0_6px_#06b6d4]"></div>
+                            <div class="absolute top-[65%] left-[35%] w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse drop-shadow-[0_0_6px_#fbbf24]"></div>
+                            <div class="absolute top-[45%] left-[18%] w-2 h-2 rounded-full bg-emerald-400 animate-pulse drop-shadow-[0_0_6px_#34d399]"></div>
+                            <div class="absolute w-3 h-3 bg-[#fbbf24] rotate-45 border border-black z-20 shadow-glow"></div>
+                        </div>
+
+                        <!-- Radar Legend and Law Quicktip -->
+                        <div class="flex flex-col gap-4 max-w-sm">
+                            <div class="p-4 bg-slate-950/60 rounded-xl border border-blue-950 flex flex-col gap-3">
+                                <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">避碰章程 COLREG 核心法則</h4>
+                                <div class="flex flex-col gap-2">
+                                    <div class="flex gap-2.5 items-start">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 mt-1.5 flex-shrink-0"></span>
+                                        <p class="text-xs text-slate-400"><strong class="text-slate-200">路權規定</strong>：直航船應維持航向與航速；讓路船必須及早採取積極避碰行動。</p>
+                                    </div>
+                                    <div class="flex gap-2.5 items-start">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 mt-1.5 flex-shrink-0"></span>
+                                        <p class="text-xs text-slate-400"><strong class="text-slate-200">追越避讓</strong>：不論兩船相對方位如何，追越船應即早轉向避開被追越船。</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-[11px] text-cyan-400/80 bg-cyan-950/20 border border-cyan-800/20 rounded-xl px-4 py-3 flex items-center gap-2">
+                                <span>💡</span>
+                                <span>智慧提示：配置 Groq API 後即可啟動法規推理模組</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Footer Copyright -->
+    <footer class="bg-[#030a17] border-t border-blue-950 py-6 text-center text-xs text-slate-500 z-10 shadow-inner">
+        <div class="w-full px-6 md:px-8 lg:px-10 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p>⚓ 國立臺南高級海事職業學校 - 航海科教學版權所有 © 2026</p>
+            <p class="text-slate-600">系統支援：Groq Llama 3.3 & Google Gemini Flash</p>
+        </div>
+    </footer>
+
+    <!-- App Logic Scripts -->
+    <script>
+        // DOM Elements
+        const groqInput = document.getElementById('groq-key');
+        const geminiInput = document.getElementById('gemini-key');
+        const saveBtn = document.getElementById('save-keys-btn');
+        const statusCard = document.getElementById('status-card');
+        const statusPing = document.getElementById('status-ping');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const statusBadge = document.getElementById('status-badge');
+        const toastContainer = document.getElementById('toast-container');
+
+        // RAG Elements
+        const regKnowledgeBase = document.getElementById('reg-knowledge-base');
+        const templateColregsBtn = document.getElementById('template-colregs-btn');
+        const templateSafetyBtn = document.getElementById('template-safety-btn');
+        
+        // Tab Elements
+        const tabChatBtn = document.getElementById('tab-chat-btn');
+        const tabLedgerBtn = document.getElementById('tab-ledger-btn');
+        const tabQuizBtn = document.getElementById('tab-quiz-btn');
+        const tabAdminBtn = document.getElementById('tab-admin-btn');
+        const tabRadarBtn = document.getElementById('tab-radar-btn');
+        const panelChat = document.getElementById('panel-chat');
+        const panelLedger = document.getElementById('panel-ledger');
+        const panelQuiz = document.getElementById('panel-quiz');
+        const panelAdmin = document.getElementById('panel-admin');
+        const panelRadar = document.getElementById('panel-radar');
+
+        // Admin Elements
+        const adminEmailBtn = document.getElementById('admin-email-btn');
+        const adminEmailOutput = document.getElementById('admin-email-output');
+
+        // Quiz Elements
+        const quizStartView = document.getElementById('quiz-start-view');
+        const quizLoadingView = document.getElementById('quiz-loading-view');
+        const quizPlayView = document.getElementById('quiz-play-view');
+        const quizResultView = document.getElementById('quiz-result-view');
+        
+        const quizGenerateBtn = document.getElementById('quiz-generate-btn');
+        const quizProgressText = document.getElementById('quiz-progress-text');
+        const quizScoreText = document.getElementById('quiz-score-text');
+        const quizProgressBar = document.getElementById('quiz-progress-bar');
+        const quizQuestionText = document.getElementById('quiz-question-text');
+        const quizOptionsContainer = document.getElementById('quiz-options-container');
+        const quizExplanationBox = document.getElementById('quiz-explanation-box');
+        const quizExplanationText = document.getElementById('quiz-explanation-text');
+        const quizNextBtn = document.getElementById('quiz-next-btn');
+        
+        const quizResultEmoji = document.getElementById('quiz-result-emoji');
+        const quizFinalScore = document.getElementById('quiz-final-score');
+        const quizFinalComment = document.getElementById('quiz-final-comment');
+        const quizRetryBtn = document.getElementById('quiz-retry-btn');
+
+        // Ledger Elements
+        const ledgerInput = document.getElementById('ledger-input');
+        const ledgerAiBtn = document.getElementById('ledger-ai-btn');
+        const ledgerTbody = document.getElementById('ledger-tbody');
+        const ledgerEmpty = document.getElementById('ledger-empty');
+        const clearLedgerBtn = document.getElementById('clear-ledger-btn');
+
+        // Chat Elements
+        const aiBrainSelect = document.getElementById('ai-brain');
+        const chatToneSelect = document.getElementById('chat-tone');
+        const chatHistory = document.getElementById('chat-history');
+        const chatInput = document.getElementById('chat-input');
+        const chatSendBtn = document.getElementById('chat-send-btn');
+
+        // Templates Database
+        const colregsTemplate = `【國際避碰章程 COLREG 避碰規則精選】
+第 5 條 (瞭望)：每一艘船舶應隨時以視覺、聽覺以及適合當時環境及情況之一切可用手段保持正規之瞭望，以對形勢及碰撞危險作充分之估計。
+第 6 條 (安全速度)：每一艘船舶應隨時以安全速度航行，以便能採取適當而有效之避碰行動。
+第 14 條 (對頭相遇)：當兩艘動力船在相反或接近相反之航向上相遇，致有碰撞危險時，各應轉向右舷，使各由他船之左舷過船。
+第 15 條 (交叉相遇)：當兩艘動力船交叉相遇致有碰撞危險時，有他船在右舷之那艘船，應避讓他船，並於環境許可時，避免橫越他船之前方。`;
+
+        const safetyTemplate = `【中華民國海事安全與船員執業規範】
+第 1 條 (值班守則)：船員在船值班時，應嚴格遵守航行安全守則，保持高度警惕，禁止疲勞值班或酒後值班。
+第 5 條 (船長職權)：船舶於進出港口、通過狹窄水道、或遇惡劣天氣時，船長應親自上駕駛台指揮，督導值班駕駛員操作。
+第 8 條 (能見度限制)：當值班人員發現能見度限制（如遇濃霧、暴雨）時，應立即通知船長，並開啟航行燈、鳴放霧號，轉為安全航速航行。`;
+
+        // Toggle password character visibility
+        function togglePasswordVisibility(inputId) {
+            const input = document.getElementById(inputId);
+            if (input.type === 'password') {
+                input.type = 'text';
+            } else {
+                input.type = 'password';
+            }
+        }
+
+        // Initialize state on load
+        document.addEventListener('DOMContentLoaded', () => {
+            // Read keys from sessionStorage
+            const groqKey = sessionStorage.getItem('groq_api_key') || '';
+            const geminiKey = sessionStorage.getItem('gemini_api_key') || '';
+
+            // Set inputs to existing values
+            groqInput.value = groqKey;
+            geminiInput.value = geminiKey;
+
+            // Render status panel accordingly
+            updateStatusDisplay(groqKey !== '');
+
+            // Load local law.txt file
+            loadLawText();
+
+            // Setup Tab Event Listeners
+            function switchTab(activeTab) {
+                const tabs = [
+                    { btn: tabChatBtn, panel: panelChat },
+                    { btn: tabLedgerBtn, panel: panelLedger },
+                    { btn: tabQuizBtn, panel: panelQuiz },
+                    { btn: tabAdminBtn, panel: panelAdmin },
+                    { btn: tabRadarBtn, panel: panelRadar }
+                ];
+                tabs.forEach(t => {
+                    if (t.btn === activeTab) {
+                        t.panel.classList.remove('hidden');
+                        t.btn.className = "flex-1 py-4 px-6 text-sm font-bold text-cyan-400 border-b-2 border-cyan-400 flex items-center justify-center gap-2 transition-all duration-200";
+                        if (t.btn === tabAdminBtn) {
+                            setTimeout(updateGradeChart, 50);
+                        }
+                    } else {
+                        t.panel.classList.add('hidden');
+                        t.btn.className = "flex-1 py-4 px-6 text-sm font-bold text-slate-400 hover:text-slate-200 hover:bg-blue-950/20 flex items-center justify-center gap-2 transition-all duration-200";
+                    }
+                });
+            }
+
+            tabChatBtn.addEventListener('click', () => switchTab(tabChatBtn));
+            tabLedgerBtn.addEventListener('click', () => switchTab(tabLedgerBtn));
+            tabQuizBtn.addEventListener('click', () => switchTab(tabQuizBtn));
+            tabAdminBtn.addEventListener('click', () => switchTab(tabAdminBtn));
+            tabRadarBtn.addEventListener('click', () => switchTab(tabRadarBtn));
+
+            // Admin Event Listeners
+            adminEmailBtn.addEventListener('click', generateParentEmail);
+
+            // Quiz Event Listeners
+            quizGenerateBtn.addEventListener('click', generateQuizQuestions);
+            quizNextBtn.addEventListener('click', () => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < quizQuestions.length) {
+                    showQuestion();
+                } else {
+                    showQuizResults();
+                }
+            });
+            quizRetryBtn.addEventListener('click', () => {
+                quizResultView.classList.add('hidden');
+                quizStartView.classList.remove('hidden');
+            });
+
+            // Ledger Event Listeners
+            ledgerAiBtn.addEventListener('click', addLedgerEntry);
+            ledgerInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    addLedgerEntry();
+                }
+            });
+            
+            clearLedgerBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (confirm("您確定要清除所有記帳紀錄嗎？此動作無法復原。")) {
+                    localStorage.removeItem('ledger_records');
+                    renderLedgerTable();
+                    showToast("已清除所有記帳紀錄！", "success");
+                }
+            });
+
+            // Initial render of ledger
+            renderLedgerTable();
+
+            // Setup Template Loaders
+            templateColregsBtn.addEventListener('click', () => {
+                regKnowledgeBase.value = colregsTemplate;
+                showToast("已載入 ⚓ 避碰規則範本！", "success");
+            });
+
+            templateSafetyBtn.addEventListener('click', () => {
+                regKnowledgeBase.value = safetyTemplate;
+                showToast("已載入 📜 執業安全範本！", "success");
+            });
+
+            // Setup Local File Picker Loader
+            const filePicker = document.getElementById('local-file-picker');
+            const uploadBtn = document.getElementById('upload-law-btn');
+            if (filePicker && uploadBtn) {
+                uploadBtn.addEventListener('click', () => {
+                    filePicker.click();
+                });
+                filePicker.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        regKnowledgeBase.value = event.target.result.trim();
+                        showToast(`本機檔案 ${file.name} 載入成功！已更新法規知識庫。`, "success");
+                    };
+                    reader.onerror = () => {
+                        showToast("讀取本機檔案失敗！", "warning");
+                    };
+                    reader.readAsText(file);
+                });
+            }
+
+            // Chat Input listeners
+            chatSendBtn.addEventListener('click', sendChatMessage);
+            chatInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendChatMessage();
+                }
+            });
+        });
+
+        // Load & Parse law.txt
+        async function loadLawText() {
+            try {
+                const response = await fetch('law.txt');
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const text = await response.text();
+                regKnowledgeBase.value = text.trim();
+                showToast("海事法規知識庫 (law.txt) 自動加載成功！", "success");
+            } catch (err) {
+                console.warn("law.txt load failed, loading default fallback:", err);
+                regKnowledgeBase.value = colregsTemplate;
+                
+                // Dynamic instruction based on current protocol
+                if (window.location.protocol === 'file:') {
+                    showToast("瀏覽器安全限制 (file://)，無法自動載入本機 law.txt。請點選下方按鈕手動選擇檔案載入！", "warning");
+                } else {
+                    showToast("找不到 law.txt，已預載避碰法規範本。", "warning");
+                }
+            }
+        }
+
+        // Update status panel styling dynamically
+        function updateStatusDisplay(isReady) {
+            if (isReady) {
+                // Set to Green "Ready"
+                statusCard.className = "bg-[#09152b]/50 border border-emerald-500/30 bg-emerald-500/5 text-emerald-400 rounded-2xl p-4 flex items-center justify-between shadow-md transition-all duration-500";
+                statusPing.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75";
+                statusDot.className = "relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500";
+                statusText.textContent = "Ready";
+                statusText.className = "text-sm font-bold mt-0.5 tracking-wide text-emerald-400";
+                statusBadge.textContent = "Active";
+                statusBadge.className = "text-[10px] bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 font-bold uppercase tracking-wider text-emerald-400";
+            } else {
+                // Set to Red "Not Ready"
+                statusCard.className = "bg-[#09152b]/50 border border-rose-500/30 bg-rose-500/5 text-rose-400 rounded-2xl p-4 flex items-center justify-between shadow-md transition-all duration-500";
+                statusPing.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75";
+                statusDot.className = "relative inline-flex rounded-full h-3.5 w-3.5 bg-rose-500";
+                statusText.textContent = "Not Ready";
+                statusText.className = "text-sm font-bold mt-0.5 tracking-wide text-rose-400";
+                statusBadge.textContent = "No Key";
+                statusBadge.className = "text-[10px] bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 font-bold uppercase tracking-wider text-rose-400";
+            }
+        }
+
+        // Create Custom Toast Message
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            
+            // Set styles based on toast type
+            const bgColor = type === 'success' ? 'bg-[#06182e]/95 border-emerald-500/40 text-emerald-400' : 'bg-[#06182e]/95 border-amber-500/40 text-amber-400';
+            const icon = type === 'success' ? '⚓' : '⚠️';
+            
+            toast.className = `p-4 rounded-xl border ${bgColor} shadow-2xl flex items-start gap-3 backdrop-blur-md pointer-events-auto toast-enter`;
+            
+            toast.innerHTML = `
+                <span class="text-lg">${icon}</span>
+                <div class="flex flex-col gap-0.5">
+                    <span class="text-xs font-semibold text-slate-300">${type === 'success' ? '海事系統通知' : '系統提醒'}</span>
+                    <p class="text-xs leading-normal">${message}</p>
+                </div>
+            `;
+            
+            toastContainer.appendChild(toast);
+            
+            // Trigger animation reflow
+            toast.offsetHeight;
+            toast.className = `p-4 rounded-xl border ${bgColor} shadow-2xl flex items-start gap-3 backdrop-blur-md pointer-events-auto toast-active`;
+            
+            // Remove after 3.5 seconds
+            setTimeout(() => {
+                toast.className = `p-4 rounded-xl border ${bgColor} shadow-2xl flex items-start gap-3 backdrop-blur-md pointer-events-auto toast-exit`;
+                toast.addEventListener('transitionend', () => {
+                    toast.remove();
+                });
+            }, 3500);
+        }
+
+        // Save Keys to sessionStorage
+        saveBtn.addEventListener('click', () => {
+            const groqValue = groqInput.value.trim();
+            const geminiValue = geminiInput.value.trim();
+
+            if (!groqValue) {
+                // Groq is mandatory
+                showToast("Groq API Key 是主要 AI 大腦，不能為空！", "warning");
+                updateStatusDisplay(false);
+                sessionStorage.removeItem('groq_api_key');
+                if (geminiValue) {
+                    sessionStorage.setItem('gemini_api_key', geminiValue);
+                } else {
+                    sessionStorage.removeItem('gemini_api_key');
+                }
+                return;
+            }
+
+            // Save both keys
+            sessionStorage.setItem('groq_api_key', groqValue);
+            
+            if (geminiValue) {
+                sessionStorage.setItem('gemini_api_key', geminiValue);
+            } else {
+                sessionStorage.removeItem('gemini_api_key');
+            }
+
+            // Update lamp status
+            updateStatusDisplay(true);
+
+            // Notify user
+            showToast("金鑰已成功配置！已載入雙 AI 大腦模組，隨時可進行航規分析。", "success");
+        });
+
+        // Render message in chat history
+        function appendMessage(sender, text, id = null) {
+            const bubble = document.createElement('div');
+            bubble.className = sender === 'user' 
+                ? 'flex gap-3 max-w-[85%] items-start self-end flex-row-reverse animate-fade-in' 
+                : 'flex gap-3 max-w-[85%] items-start animate-fade-in';
+            
+            if (id) bubble.id = id;
+            
+            const avatar = sender === 'user' ? '🧑‍✈' : '⚓';
+            const avatarBg = sender === 'user' ? 'bg-cyan-950 border-cyan-800' : 'bg-blue-950 border-blue-800';
+            const bubbleBg = sender === 'user' 
+                ? 'bg-cyan-600 text-white rounded-2xl rounded-tr-none shadow-md shadow-cyan-900/10' 
+                : 'bg-blue-950/40 border border-blue-900/30 text-slate-200 rounded-2xl rounded-tl-none';
+                
+            bubble.innerHTML = `
+                <div class="w-8 h-8 rounded-full ${avatarBg} border flex items-center justify-center text-sm flex-shrink-0">${avatar}</div>
+                <div class="${bubbleBg} text-xs p-3.5 leading-relaxed whitespace-pre-wrap message-content">${text}</div>
+            `;
+            
+            chatHistory.appendChild(bubble);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        // RAG Chat Submission Logic
+        async function sendChatMessage() {
+            const userInput = chatInput.value.trim();
+            if (!userInput) return;
+
+            const selectedBrain = aiBrainSelect.value;
+            const selectedTone = chatToneSelect.value;
+            const knowledgeText = regKnowledgeBase.value.trim();
+
+            // Key verification
+            let apiKey = '';
+            if (selectedBrain === 'groq') {
+                apiKey = sessionStorage.getItem('groq_api_key') || '';
+                if (!apiKey) {
+                    showToast("主要大腦金鑰不存在！請先在左側配置 Groq API Key。", "warning");
+                    return;
+                }
+            } else {
+                apiKey = sessionStorage.getItem('gemini_api_key') || '';
+                if (!apiKey) {
+                    showToast("備用大腦金鑰不存在！請先在左側配置 Gemini API Key。", "warning");
+                    return;
+                }
+            }
+
+            // Append User message
+            appendMessage('user', userInput);
+            chatInput.value = '';
+
+            // Loading state
+            const loadingId = 'loading-' + Date.now();
+            appendMessage('bot', '船長正在調閱法規知識庫，思考解答中，請稍候...', loadingId);
+
+            // Disable Inputs
+            chatInput.disabled = true;
+            chatSendBtn.disabled = true;
+
+            // Prompt construction
+            const systemInstruction = 
+                selectedTone === 'captain'
+                ? "你是一位【親切且擅長白話比喻的資深老船長】，回答口吻非常親切、愛用航海俗語（例如：『兄弟，大風大浪我都見過...』、『小水手聽好了...』），請用非常生動、白話且具畫面感的白話比喻來解釋生澀法規，並【在你的回答中，引用左方提供的法規法條名稱或內容】。"
+                : "你是一位【嚴謹專業的海事法規法律專家】，請用非常客觀、精密、條理分明的法律分析術語，並【在你的回答中，引用左方提供的法規法條名稱或內容】進行法律判定。";
+
+            const finalPrompt = `
+${systemInstruction}
+
+【海事法規知識庫】：
+${knowledgeText || "（無載入法規內容）"}
+
+使用者問題：
+${userInput}
+
+請開始回答：
+`;
+
+            try {
+                let aiResponseText = '';
+
+                if (selectedBrain === 'groq') {
+                    // Call Groq Llama 3
+                    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: [{ role: "user", content: finalPrompt }],
+                            temperature: 0.7
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json();
+                        throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    aiResponseText = data.choices[0].message.content;
+
+                } else {
+                    // Call Google Gemini
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: finalPrompt }] }]
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    aiResponseText = data.candidates[0].content.parts[0].text;
+                }
+
+                // Render Response
+                const loadingBubble = document.getElementById(loadingId);
+                if (loadingBubble) {
+                    loadingBubble.querySelector('.message-content').textContent = aiResponseText;
+                }
+
+            } catch (err) {
+                console.error("AI API request failed:", err);
+                const loadingBubble = document.getElementById(loadingId);
+                if (loadingBubble) {
+                    loadingBubble.querySelector('.message-content').textContent = `⚠️ 船長在迷航中迷失方向了！（錯誤原因：${err.message}）。請檢查您的 API 金鑰配置與網路連線狀態！`;
+                }
+            } finally {
+                // Re-enable Inputs
+                chatInput.disabled = false;
+                chatSendBtn.disabled = false;
+                chatInput.focus();
+                chatHistory.scrollTop = chatHistory.scrollHeight;
+            }
+        }
+
+        // Ledger Render & AI Logic
+        function renderLedgerTable() {
+            const ledger = JSON.parse(localStorage.getItem('ledger_records') || '[]');
+            ledgerTbody.innerHTML = '';
+            
+            if (ledger.length === 0) {
+                ledgerEmpty.classList.remove('hidden');
+                return;
+            }
+            ledgerEmpty.classList.add('hidden');
+            
+            ledger.forEach(record => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-blue-950/20 border-b border-blue-950/30 transition-colors";
+                
+                const isIncome = record.type === '收入';
+                const typeClass = isIncome ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold';
+                const typeText = isIncome ? '+收入' : '-支出';
+                const amountText = isIncome ? `+${record.amount}` : `-${record.amount}`;
+                const amountClass = isIncome ? 'text-emerald-400 font-bold text-right' : 'text-rose-400 font-bold text-right';
+                
+                tr.innerHTML = `
+                    <td class="p-3 text-slate-400 font-mono whitespace-nowrap">${record.time}</td>
+                    <td class="p-3 text-slate-200 font-medium">${record.item}</td>
+                    <td class="p-3"><span class="${typeClass}">${typeText}</span></td>
+                    <td class="p-3 ${amountClass} font-mono">${amountText}</td>
+                    <td class="p-3 text-right font-mono font-medium text-slate-300">${record.balance}</td>
+                `;
+                ledgerTbody.appendChild(tr);
+            });
+        }
+
+        async function addLedgerEntry() {
+            const userInput = ledgerInput.value.trim();
+            if (!userInput) return;
+            
+            const apiKey = sessionStorage.getItem('groq_api_key') || '';
+            if (!apiKey) {
+                showToast("主要大腦金鑰不存在！請先在左側配置 Groq API Key。", "warning");
+                return;
+            }
+            
+            // Loading state
+            ledgerAiBtn.disabled = true;
+            const originalBtnContent = ledgerAiBtn.innerHTML;
+            ledgerAiBtn.innerHTML = `<span>⏳ 分析中...</span>`;
+            
+            const systemPrompt = `你是一個記帳助理。分析使用者的輸入並只輸出一個 JSON 對象。不要輸出任何 Markdown 標記、代碼塊、解釋或額外文字。
+你的 JSON 回應格式必須精確為：
+{
+  "item": "提取出的項目名稱",
+  "type": "收入" 或 "支出",
+  "amount": 提取出的金額數字
+}
+
+範例：
+輸入："今天收班費 3000 元"
+輸出：{"item": "收班費", "type": "收入", "amount": 3000}
+
+輸入："買粉筆花了 120 元"
+輸出：{"item": "買粉筆", "type": "支出", "amount": 120}`;
+
+            try {
+                const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: JSON.stringify({
+                        model: "llama-3.3-70b-versatile",
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userInput }
+                        ],
+                        temperature: 0.1,
+                        response_format: { type: "json_object" }
+                    })
+                });
+                
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                const aiResponseText = data.choices[0].message.content;
+                
+                let cleanJsonText = aiResponseText.trim();
+                // Remove potential markdown codeblock formatting
+                if (cleanJsonText.startsWith('```')) {
+                    cleanJsonText = cleanJsonText.replace(/^```json\s*/, '').replace(/^```\s*/, '').replace(/\s*```$/, '');
+                }
+                
+                const parsed = JSON.parse(cleanJsonText);
+                if (!parsed.item || !parsed.type || parsed.amount === undefined) {
+                    throw new Error("AI 回傳的格式不正確！");
+                }
+                
+                // Process record
+                let ledger = JSON.parse(localStorage.getItem('ledger_records') || '[]');
+                const prevBalance = ledger.length > 0 ? ledger[ledger.length - 1].balance : 0;
+                const amountVal = Number(parsed.amount) || 0;
+                const typeStr = parsed.type === '收入' ? '收入' : '支出';
+                const currentBalance = prevBalance + (typeStr === '收入' ? amountVal : -amountVal);
+                
+                const now = new Date();
+                const timeStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+                
+                const newRecord = {
+                    time: timeStr,
+                    item: parsed.item,
+                    type: typeStr,
+                    amount: amountVal,
+                    balance: currentBalance
+                };
+                
+                ledger.push(newRecord);
+                localStorage.setItem('ledger_records', JSON.stringify(ledger));
+                
+                // Clear input and update table
+                ledgerInput.value = '';
+                renderLedgerTable();
+                showToast(`AI 記帳成功：${parsed.item} (${typeStr}) ${amountVal} 元！`, "success");
+                
+            } catch (err) {
+                console.error("AI Bookkeeping failed:", err);
+                showToast(`記帳分析失敗：${err.message}`, "warning");
+            } finally {
+                ledgerAiBtn.disabled = false;
+                ledgerAiBtn.innerHTML = originalBtnContent;
+            }
+        }
+
+        // Quiz Logic
+        let quizQuestions = [];
+        let currentQuestionIndex = 0;
+        let quizScore = 0;
+        let hasAnswered = false;
+
+        async function generateQuizQuestions() {
+            const knowledgeText = regKnowledgeBase.value.trim();
+            if (!knowledgeText) {
+                showToast("海事法規知識庫為空！請先在左下角載入或貼上法規內容。", "warning");
+                return;
+            }
+
+            const selectedBrain = aiBrainSelect.value;
+            let apiKey = '';
+            
+            if (selectedBrain === 'groq') {
+                apiKey = sessionStorage.getItem('groq_api_key') || '';
+                if (!apiKey) {
+                    showToast("主要大腦金鑰不存在！請先在左側配置 Groq API Key。", "warning");
+                    return;
+                }
+            } else {
+                apiKey = sessionStorage.getItem('gemini_api_key') || '';
+                if (!apiKey) {
+                    showToast("備用大腦金鑰不存在！請先在左側配置 Gemini API Key。", "warning");
+                    return;
+                }
+            }
+
+            // UI states
+            quizStartView.classList.add('hidden');
+            quizLoadingView.classList.remove('hidden');
+
+            const systemInstruction = `你是一位海事科出題教授。請依據以下提供的【海事法規知識庫】內容，為學生客製化生成 3 題單選題（必須為 4 個選項）。
+請僅以 JSON 陣列格式回傳，不可附帶任何 Markdown 代碼塊（例如 \`\`\`json\`）、說明、評論或額外文字。
+
+JSON 陣列格式必須精確為：
+[
+  {
+    "question": "題目問題（請針對法規重點或核心避碰規則提問）",
+    "options": ["選項A", "選項B", "選項C", "選項D"],
+    "answer_index": 正確選項的索引（0 到 3 之間的數字）,
+    "explanation": "白話詳細解析（口吻生動親切，解釋為何此選項正確，並引用法規條款）"
+  }
+]`;
+
+            const finalPrompt = `
+${systemInstruction}
+
+【海事法規知識庫】：
+${knowledgeText}
+
+請開始出題：
+`;
+
+            try {
+                let aiResponseText = '';
+                
+                if (selectedBrain === 'groq') {
+                    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: [
+                                { role: "user", content: finalPrompt }
+                            ],
+                            temperature: 0.7,
+                            response_format: { type: "json_object" }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json();
+                        throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    aiResponseText = data.choices[0].message.content;
+                } else {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: finalPrompt }] }],
+                            generationConfig: {
+                                responseMimeType: "application/json"
+                            }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    aiResponseText = data.candidates[0].content.parts[0].text;
+                }
+
+                let cleanJsonText = aiResponseText.trim();
+                if (cleanJsonText.startsWith('```')) {
+                    cleanJsonText = cleanJsonText.replace(/^```json\s*/, '').replace(/^```\s*/, '').replace(/\s*```$/, '');
+                }
+
+                let parsedData = JSON.parse(cleanJsonText);
+                if (!Array.isArray(parsedData)) {
+                    if (parsedData.questions && Array.isArray(parsedData.questions)) {
+                        parsedData = parsedData.questions;
+                    } else if (parsedData.data && Array.isArray(parsedData.data)) {
+                        parsedData = parsedData.data;
+                    } else {
+                        throw new Error("回傳結構不是陣列形式");
+                    }
+                }
+
+                if (parsedData.length < 3) {
+                    throw new Error("出題題目不足 3 題");
+                }
+
+                quizQuestions = parsedData.slice(0, 3);
+                currentQuestionIndex = 0;
+                quizScore = 0;
+                hasAnswered = false;
+
+                quizLoadingView.classList.add('hidden');
+                quizPlayView.classList.remove('hidden');
+                
+                showQuestion();
+                showToast("隨堂測驗生成成功！請開始作答。", "success");
+
+            } catch (err) {
+                console.error("Quiz generation failed:", err);
+                quizLoadingView.classList.add('hidden');
+                quizStartView.classList.remove('hidden');
+                showToast(`測驗生成失敗：${err.message}`, "warning");
+            }
+        }
+
+        function showQuestion() {
+            hasAnswered = false;
+            quizExplanationBox.classList.add('hidden');
+            quizNextBtn.classList.add('hidden');
+            
+            const q = quizQuestions[currentQuestionIndex];
+            
+            quizProgressText.textContent = `問題 ${currentQuestionIndex + 1} / 3`;
+            quizScoreText.textContent = `得分: ${quizScore} 分`;
+            
+            const pct = ((currentQuestionIndex + 1) / 3) * 100;
+            quizProgressBar.style.width = `${pct}%`;
+            
+            quizQuestionText.textContent = q.question;
+            
+            quizOptionsContainer.innerHTML = '';
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left bg-[#030918] border border-blue-950 hover:border-blue-800 rounded-xl p-3.5 text-xs text-slate-200 transition-all duration-200 active:scale-[0.99] flex items-start gap-2.5";
+                
+                const letter = String.fromCharCode(65 + idx);
+                btn.innerHTML = `
+                    <span class="w-5 h-5 rounded-full bg-blue-950 border border-blue-900/60 flex items-center justify-center text-[10px] font-bold text-slate-400 flex-shrink-0">${letter}</span>
+                    <span class="leading-normal">${opt}</span>
+                `;
+                
+                btn.addEventListener('click', () => handleOptionClick(idx, btn));
+                quizOptionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleOptionClick(selectedIndex, selectedBtn) {
+            if (hasAnswered) return;
+            hasAnswered = true;
+            
+            const q = quizQuestions[currentQuestionIndex];
+            const correctIdx = q.answer_index;
+            const buttons = quizOptionsContainer.querySelectorAll('button');
+            
+            buttons.forEach((btn, idx) => {
+                btn.classList.remove('hover:border-blue-800', 'active:scale-[0.99]');
+                const letterSpan = btn.querySelector('span');
+                
+                if (idx === correctIdx) {
+                    btn.className = "w-full text-left bg-emerald-950/30 border border-emerald-500 text-emerald-300 rounded-xl p-3.5 text-xs transition-all duration-200 flex items-start gap-2.5 font-semibold";
+                    letterSpan.className = "w-5 h-5 rounded-full bg-emerald-900/50 border border-emerald-500 flex items-center justify-center text-[10px] font-bold text-emerald-400 flex-shrink-0";
+                } else if (idx === selectedIndex) {
+                    btn.className = "w-full text-left bg-rose-950/30 border border-rose-500 text-rose-300 rounded-xl p-3.5 text-xs transition-all duration-200 flex items-start gap-2.5 font-semibold";
+                    letterSpan.className = "w-5 h-5 rounded-full bg-rose-900/50 border border-rose-500 flex items-center justify-center text-[10px] font-bold text-rose-400 flex-shrink-0";
+                } else {
+                    btn.className = "w-full text-left bg-[#030918]/60 border border-blue-950/40 text-slate-500 rounded-xl p-3.5 text-xs transition-all duration-200 flex items-start gap-2.5 pointer-events-none";
+                    letterSpan.className = "w-5 h-5 rounded-full bg-blue-950/30 border border-blue-900/20 flex items-center justify-center text-[10px] font-bold text-slate-600 flex-shrink-0";
+                }
+            });
+            
+            if (selectedIndex === correctIdx) {
+                quizScore += 1;
+                quizScoreText.textContent = `得分: ${quizScore} 分`;
+                triggerGreenFirework(selectedBtn);
+                showToast("答對了！太厲害了，小水手！", "success");
+            } else {
+                showToast("答錯了！請看船長解析。", "warning");
+            }
+            
+            quizExplanationText.textContent = q.explanation;
+            quizExplanationBox.classList.remove('hidden');
+            quizNextBtn.classList.remove('hidden');
+        }
+
+        function triggerGreenFirework(targetElement) {
+            const rect = targetElement.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            
+            const emojis = ['✨', '🎉', '🟢', '❇️', '⛵', '⚓'];
+            for (let i = 0; i < 20; i++) {
+                const p = document.createElement('div');
+                p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+                p.style.position = 'fixed';
+                p.style.left = `${x}px`;
+                p.style.top = `${y}px`;
+                p.style.pointerEvents = 'none';
+                p.style.fontSize = `${Math.random() * 16 + 12}px`;
+                p.style.zIndex = '9999';
+                
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = Math.random() * 120 + 60;
+                const dx = Math.cos(angle) * velocity;
+                const dy = Math.sin(angle) * velocity;
+                
+                p.animate([
+                    { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+                    { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 0 }
+                ], {
+                    duration: 1000 + Math.random() * 500,
+                    easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)',
+                    fill: 'forwards'
+                });
+                
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 1600);
+            }
+        }
+
+        function showQuizResults() {
+            quizPlayView.classList.add('hidden');
+            quizResultView.classList.remove('hidden');
+            
+            quizFinalScore.textContent = `${quizScore} / 3 題`;
+            
+            let emoji = '🏆';
+            let comment = '';
+            
+            if (quizScore === 3) {
+                emoji = '👑';
+                comment = '無懈可擊！你對海事法規的理解已經達到了大副甚至船長的級別！一帆風順，避碰平安！⛵';
+                quizResultEmoji.className = "w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-4xl text-emerald-400 animate-bounce";
+            } else if (quizScore === 2) {
+                emoji = '⛵';
+                comment = '做得好！你已經具備合格水手的基本素養，只有少數法條需要再複習。繼續努力！⚓';
+                quizResultEmoji.className = "w-20 h-20 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-4xl text-cyan-400";
+            } else {
+                emoji = '⚠️';
+                comment = '警告！船隻有迷航偏航的危險。小水手，請仔細閱讀左側的法規知識庫，並多跟 AI 導航老船長討教喔！加油！';
+                quizResultEmoji.className = "w-20 h-20 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-4xl text-rose-400";
+            }
+            
+            quizResultEmoji.textContent = emoji;
+            quizFinalComment.textContent = comment;
+        }
+
+        // Admin Helper Functions
+        function updateGradeChart() {
+            const rows = document.querySelectorAll('#student-table-body tr');
+            let passCount = 0;
+            let failCount = 0;
+            
+            rows.forEach(row => {
+                const scoreCell = row.querySelector('.student-score');
+                if (scoreCell) {
+                    const score = parseInt(scoreCell.textContent.replace('分', '').trim(), 10);
+                    if (score >= 60) {
+                        passCount++;
+                    } else {
+                        failCount++;
+                    }
+                }
+            });
+            
+            const ctx = document.getElementById('grade-chart').getContext('2d');
+            
+            if (window.myGradeChart) {
+                window.myGradeChart.destroy();
+            }
+            
+            window.myGradeChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['及格 (>=60分)', '不及格 (<60分)'],
+                    datasets: [{
+                        data: [passCount, failCount],
+                        backgroundColor: ['#10b981', '#f43f5e'],
+                        borderColor: ['#030918', '#030918'],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'bottom',
+                            labels: {
+                                color: '#94a3b8',
+                                font: { size: 9, family: 'Noto Sans TC' },
+                                boxWidth: 10,
+                                padding: 8
+                            }
+                        }
+                    },
+                    cutout: '65%'
+                }
+            });
+        }
+
+        async function generateParentEmail() {
+            const selectedRadio = document.querySelector('input[name="selected-student"]:checked');
+            if (!selectedRadio) {
+                showToast("請選取要聯絡的學生！", "warning");
+                return;
+            }
+            
+            const studentName = selectedRadio.value;
+            const score = parseInt(selectedRadio.getAttribute('data-score'), 10);
+            
+            const apiKey = sessionStorage.getItem('groq_api_key') || '';
+            if (!apiKey) {
+                showToast("主要大腦金鑰不存在！請先在左側配置 Groq API Key。", "warning");
+                return;
+            }
+            
+            // Set loading state
+            adminEmailBtn.disabled = true;
+            const originalContent = adminEmailBtn.innerHTML;
+            adminEmailBtn.innerHTML = `<span>⏳ 聯絡信生成中...</span>`;
+            adminEmailOutput.value = "AI 正在為您撰寫個人化聯絡信，請稍候...";
+            
+            let presenceText = "";
+            if (studentName === "林小航") {
+                presenceText = "該生平時上課發言極為踴躍，出席率 100%，是班上的航海小股長。";
+            } else if (studentName === "陳輪機") {
+                presenceText = "該生近期出席率尚可（90%），但課堂上容易打瞌睡，有時精神不濟，可能與晚上熬夜有關。";
+            } else if (studentName === "張避碰") {
+                presenceText = "該生非常專心，筆記做得很完整，出缺席表現良好（出席率 98%），對避碰規則的理解能力很強。";
+            } else if (studentName === "黃雷達") {
+                presenceText = "該生本學期有數次遲到與請假紀錄（出席率 85%），課堂參與度較低，對於雷達法規的部分感到吃力。";
+            } else if (studentName === "李法規") {
+                presenceText = "該生學習態度認真踏實，出席率 95%，上課會主動發問，成績穩定保持在中上水準。";
+            }
+
+            const systemInstruction = `你是一位親切、關心學生、語氣懇切的海事科班導師「陳文舟老師」。
+請寫一封給學生家長的親師聯絡信，字數大約 200 字。
+
+聯絡信內容規範：
+1. 語氣懇切、真誠，扮演好班導師角色。
+2. 結合學生的姓名、避碰規則成績（該生考了 ${score} 分）以及課堂出缺席與學習狀態（${presenceText}）。
+3. 如果成績不及格（低於 60 分，如陳輪機或黃雷達），必須特別叮囑家長，請多鼓勵學生在家利用此「台南海事 AI 航海法規智慧系統」的多功能問答與隨堂測驗功能進行課後複習。
+4. 信末署名「班導師 陳文舟 敬上」。`;
+
+            try {
+                const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: JSON.stringify({
+                        model: "llama-3.3-70b-versatile",
+                        messages: [
+                            { role: "system", content: systemInstruction },
+                            { role: "user", content: `請撰寫給【${studentName}】家長的聯絡信。` }
+                        ],
+                        temperature: 0.7
+                    })
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                const aiResponseText = data.choices[0].message.content;
+                
+                adminEmailOutput.value = aiResponseText.trim();
+                showToast(`成功生成給 ${studentName} 家長的聯絡信！`, "success");
+            } catch (err) {
+                console.error("Failed to generate email:", err);
+                adminEmailOutput.value = `❌ 聯絡信生成失敗：${err.message}`;
+                showToast(`聯絡信生成失敗：${err.message}`, "warning");
+            } finally {
+                adminEmailBtn.disabled = false;
+                adminEmailBtn.innerHTML = originalContent;
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "tainan-marine-legal-system",
+  "version": "1.0.0",
+  "description": "台南海事 AI 航海法規智慧系統",
+  "main": "index.html",
+  "scripts": {
+    "dev": "npx browser-sync start --server --files \"*.html, *.css, *.js\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "browser-sync": "^3.0.3"
+  }
+}
